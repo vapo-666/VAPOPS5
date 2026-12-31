@@ -1,9 +1,10 @@
 #include <string.h>
-#include <strings.h>
 #include <stddef.h>
+#include <signal.h>
+#include <time.h>
 
 typedef struct notify_request {
-    char useless1[45];
+    char reserved[45];
     char message[3075];
 } notify_request_t;
 
@@ -14,21 +15,34 @@ int sceKernelSendNotificationRequest(
     int
 );
 
-int main(void) {
+static volatile sig_atomic_t running = 1;
+
+static void stop_payload(int signal_number) {
+    (void)signal_number;
+    running = 0;
+}
+
+static void notify(const char *message) {
     notify_request_t req;
+    memset(&req, 0, sizeof(req));
+    strncpy(req.message, message, sizeof(req.message) - 1);
+    sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
+}
 
-    bzero(&req, sizeof(req));
+int main(void) {
+    signal(SIGTERM, stop_payload);
+    signal(SIGINT, stop_payload);
 
-    strncpy(
-        req.message,
-        "VAPOPS5 : payload de test compile",
-        sizeof(req.message) - 1
-    );
+    notify("VAPOPS5 est actif en arriere-plan");
 
-    return sceKernelSendNotificationRequest(
-        0,
-        &req,
-        sizeof(req),
-        0
-    );
+    const struct timespec delay = {
+        .tv_sec = 1,
+        .tv_nsec = 0
+    };
+
+    while (running) {
+        nanosleep(&delay, NULL);
+    }
+
+    return 0;
 }
